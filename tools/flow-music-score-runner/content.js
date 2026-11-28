@@ -186,7 +186,8 @@
       // A new song shows "Creating "<title>"…" in a fresh session, or a
       // "Generating <title> 39%" row in an existing one; its /song/ link
       // only appears once the audio is complete.
-      const busy = /Creating "/.test(text) || /Generating [^\n]*\d+%/.test(text);
+      // 2026-11-28: the row now shows "47%" on its own line above "Generating <title>", so match either layout.
+      const busy = /Creating "/.test(text) || /Generating [^\n]*\d+%/.test(text) || /(^|\n)\d{1,3}%\s*\n\s*Generating /.test(text);
       if (busy) sawCreating = true;
       // Sometimes Flow Music makes two variants and asks "Which do you
       // prefer?" (feedback only, no credits). The song has no link until one

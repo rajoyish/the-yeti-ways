@@ -18,7 +18,7 @@
 // Balance: each stem arrives peak-normalised to -1 dBFS, so fixed gains set
 // their relative levels (music leads, ambience low, foley and effects up).
 // The ambience gets a high-pass (12 dB/oct) to keep rumble out of the drums.
-// --dips lowers the music only, between start and end (film seconds), with
+// --dips lowers the music (or, with a stem@ prefix, ambience / foley / sfx: "foley@339.4-454.5:-40"), between start and end (film seconds), with
 // 0.3 s ramps: use it on big sound moments when there is no voice to duck to.
 // --sync adds a fifth layer that is already in sync with the picture (the
 // edit's own effects, exported from Premiere with any voices removed): arrow
@@ -64,9 +64,10 @@ const tp = Number(a.tp ?? (noVoice ? -1.5 : -3));
 const dips = [];
 if (typeof a.dips === 'string') {
   for (const d of a.dips.split(',').map((x) => x.trim()).filter(Boolean)) {
-    const m = d.match(/^([\d.]+)\s*-\s*([\d.]+)\s*:\s*(-?[\d.]+)$/);
-    if (!m) { console.error(`Bad dip "${d}": write start-end:dB in film seconds, e.g. 56.5-58.5:-6.`); process.exit(2); }
-    dips.push({ start: Number(m[1]), end: Number(m[2]), db: Number(m[3]) });
+    // [stem@]start-end:dB; the stem is music (default), ambience, foley, or sfx
+    const m = d.match(/^(?:(music|ambience|foley|sfx)@)?([\d.]+)\s*-\s*([\d.]+)\s*:\s*(-?[\d.]+)$/);
+    if (!m) { console.error(`Bad dip "${d}": write [stem@]start-end:dB in film seconds, e.g. 56.5-58.5:-6 or foley@339.4-454.5:-40.`); process.exit(2); }
+    dips.push({ stem: m[1] || 'music', start: Number(m[2]), end: Number(m[3]), db: Number(m[4]) });
   }
 }
 
@@ -83,13 +84,14 @@ const out = home(a.out) || path.join(dir, `${slug}-mix.wav`);
 
 // ---- filter graph ----
 const R = 0.3; // dip ramp, seconds
-const dipExpr = dips.map((d) => `(${d.db})*min(1,max(0,min((t-${(d.start - R).toFixed(3)})/${R},(${(d.end + R).toFixed(3)}-t)/${R})))`).join('+');
-const musicVol = dips.length ? `volume='pow(10,(${gains.music}+${dipExpr})/20)':eval=frame` : `volume=${gains.music}dB`;
+const dipExpr = (stem) => dips.filter((d) => d.stem === stem).map((d) => `(${d.db})*min(1,max(0,min((t-${(d.start - R).toFixed(3)})/${R},(${(d.end + R).toFixed(3)}-t)/${R})))`).join('+');
+const vol = (stem) => (dipExpr(stem) ? `volume='pow(10,(${gains[stem]}+${dipExpr(stem)})/20)':eval=frame` : `volume=${gains[stem]}dB`);
+const musicVol = vol('music');
 const graph = (gain) => [
   `[0:a]aresample=48000,${musicVol}[m]`,
-  `[1:a]aresample=48000,${hp ? `highpass=f=${hp}:poles=2,` : ''}volume=${gains.ambience}dB[a]`,
-  `[2:a]aresample=48000,volume=${gains.foley}dB[f]`,
-  `[3:a]aresample=48000,volume=${gains.sfx}dB[s]`,
+  `[1:a]aresample=48000,${hp ? `highpass=f=${hp}:poles=2,` : ''}${vol('ambience')}[a]`,
+  `[2:a]aresample=48000,${vol('foley')}[f]`,
+  `[3:a]aresample=48000,${vol('sfx')}[s]`,
   ...(sync ? [`[4:a]aresample=48000,volume=${syncGain}dB[p]`] : []),
   `[m][a][f][s]${sync ? '[p]' : ''}amix=inputs=${sync ? 5 : 4}:normalize=0:duration=longest,volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${Math.pow(10, (tp - 0.5) / 20).toFixed(4)}:attack=3:release=80:level=disabled,aresample=48000,atrim=end_sample=${frames},apad=whole_len=${frames}[out]`,
 ].join(';');
@@ -115,7 +117,7 @@ const report = {
   mode: noVoice ? 'no-voice (finished soundtrack)' : 'voiced (bed for ducking under the narration)',
   reference: { file: ref.file, frames: ref.frames, duration: ref.duration },
   stems: files,
-  gains, syncLayer: sync ? { file: sync, gainDb: syncGain } : null, highpassHz: hp || null, musicDips: dips, makeupGainDb: Number(gain.toFixed(2)),
+  gains, syncLayer: sync ? { file: sync, gainDb: syncGain } : null, highpassHz: hp || null, dips, makeupGainDb: Number(gain.toFixed(2)),
   target: { lufs: target, truePeakDb: tp },
   measured: L,
   output: { file: out, frames: got.frames, duration: got.duration, exact: got.frames === frames },

@@ -45,3 +45,6 @@ references/plates/
 
 # Flow Account Seeder folders (copies of the images above)
 references/flow-seed/
+
+# lip-sync-edit runs (proxies, Remotion project, renders; local only)
+/edits/
