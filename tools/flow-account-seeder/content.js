@@ -435,7 +435,7 @@
     const names = [name, ...also].map(low);
     const have = await collectImages((n) => names.includes(low(n)) || names.includes(low(n).replace(/\.[a-z]+$/, "")));
     if (have.size) {
-      let found = [...have.keys()][0];
+      let found = have.has(name) ? name : have.keys().next().value;
       // An earlier upload under another of its names ("<name>.png", or "plate-<location>.png" as the
       // repo names the file): give it its exact name.
       if (found !== name) {
@@ -806,6 +806,8 @@
 
   const agentSettingsBtn = () => byAria("Agent settings");
   const inAgentSettings = () => !!buttons().find((b) => /^add new$/i.test(iconless(b))) && [...document.querySelectorAll("*")].some((e) => e.childElementCount === 0 && norm(e.textContent) === "Confirm before generating" && visible(e));
+  // The settings gear is hidden until the new prompt bar's Agent toggle is on.
+  const hasAgentSettings = () => agentSettingsBtn() || inAgentSettings() || byAria("Flow Agent");
 
   async function openAgentSettings() {
     needProject("the film's project");
@@ -840,7 +842,8 @@
 
   async function listMemories() {
     await openAgentSettings();
-    return { cards: memoryCards().map((m) => m.name).filter(Boolean), texts: memoryCards().map((m) => m.text.slice(0, 120)) };
+    const memories = memoryCards();
+    return { cards: memories.map((m) => m.name), texts: memories.map((m) => m.text.slice(0, 120)) };
   }
 
   // "Add reference" on a card → "Select reference image" → the image by name → "Add to memory".
@@ -865,17 +868,15 @@
     await waitFor(() => !dlg.isConnected || !visible(dlg), 5000);
   }
 
-  // cards: [{ title, text, reference? }]. A card whose title (or text) is already a Memory is skipped.
+  // Match an untitled Memory by its description so an earlier import can be repaired in place.
   async function fillMemories({ cards }) {
     await openAgentSettings();
     let added = 0;
     for (const c of cards) {
       const have = memoryCards();
-      const same = have.find((m) => low(m.name) === low(c.title) || (m.text && m.text.slice(0, 120) === norm(c.text).slice(0, 120)));
-      if (same && same.text.slice(0, 120) === norm(c.text).slice(0, 120)) {
-        log(`${c.title}: already a Memory; skipped.`);
-        continue;
-      }
+      const description = norm(c.text);
+      const same = have.find((m) => low(m.name) === low(c.title))
+        || have.find((m) => !m.name && m.text && description.startsWith(m.text.slice(0, 120)));
       // A card with this title but not its text (a run that stopped half way) is completed; an empty card
       // left open (from "Add new") is reused; otherwise one is added. New cards appear at the top.
       let m = same || have.find((x) => !x.name && !x.text);
@@ -888,24 +889,38 @@
         m = memoryCards().find((x) => !x.name && !x.text);
       }
       if (!m) throw new Error("No empty Memory card to fill.");
-      const { title, card } = m;
-      typeInto(title, c.title);
-      await sleep(200);
-      pressKey(title, "Enter");
-      title.blur();
-      await sleep(400);
-      if (!card.querySelector("textarea.card-description")) card.querySelector(".description-preview")?.click();
-      const ta = await waitFor(() => card.querySelector("textarea.card-description"), 3000);
-      if (!ta) throw new Error(`${c.title}: the card's description box was not found.`);
-      typeInto(ta, c.text);
-      ta.dispatchEvent(new Event("blur", { bubbles: true }));
-      ta.blur();
-      await sleep(800);
-      if (norm(ta.value) !== norm(c.text)) log(`  ${c.title}: the text did not take in full (${ta.value.length} of ${c.text.length} characters).`, "warn");
+      const { card } = m;
+      const untouched = m === same && m.name === c.title && m.text.slice(0, 120) === description.slice(0, 120)
+        && card.querySelector('button[role="switch"]')?.getAttribute("aria-checked") !== "false"
+        && (!c.reference || card.querySelector("img[src]"));
+      if (untouched) { log(`${c.title}: already a Memory; skipped.`); continue; }
+      if (m.text.slice(0, 120) !== description.slice(0, 120)) {
+        if (!card.querySelector("textarea.card-description")) card.querySelector(".description-preview")?.click();
+        const ta = await waitFor(() => card.querySelector("textarea.card-description"), 3000);
+        if (!ta) throw new Error(`${c.title}: the card's description box was not found.`);
+        typeInto(ta, c.text);
+        ta.blur();
+        if (!(await waitFor(() => memoryCards().some((entry) => entry.card === card && entry.text.slice(0, 120) === description.slice(0, 120)), 5000))) {
+          throw new Error(`${c.title}: the description did not save.`);
+        }
+      }
       const sw = card.querySelector('button[role="switch"][aria-label="Use memory"], button[role="switch"]');
       if (sw && sw.getAttribute("aria-checked") !== "true") { sw.click(); await waitFor(() => sw.getAttribute("aria-checked") === "true", 1500); }
-      if (c.reference) await pickMemoryReference(card, c.reference);
-      log(`${c.title}: added${c.reference ? ` with ${c.reference}` : ""}.`);
+      if (c.reference && !card.querySelector("img[src]")) await pickMemoryReference(card, c.reference);
+      // Save the title last so description and reference updates cannot restore a blank title.
+      const title = card.querySelector("input.card-title");
+      if (!title) throw new Error(`${c.title}: the Memory title field was not found.`);
+      if (title.value !== c.title) {
+        // Flow commits this edit on focus loss. Use Chromium's editing path,
+        // matching a paste followed by Tab in the live Memory title field.
+        typeInto(title, c.title);
+        title.blur();
+        await sleep(800);
+      }
+      if (!memoryCards().some((entry) => entry.name === c.title && entry.text.slice(0, 120) === description.slice(0, 120))) {
+        throw new Error(`${c.title}: the title and description could not be verified together.`);
+      }
+      log(`${c.title}: Memory ready.`);
       added++;
       await sleep(600);
     }
@@ -1005,8 +1020,8 @@
     uploadImage: async (m) => uploadImage(m.image),
     createCharacter: async (m) => createCharacter(m.character),
     setCharacterVoice,
-    listCards: async () => (agentSettingsBtn() || inAgentSettings() ? listMemories() : listCards()),
-    fillInstructions: async (m) => (agentSettingsBtn() || inAgentSettings() ? fillMemories(m) : fillInstructions(m)),
+    listCards: async () => (hasAgentSettings() ? listMemories() : listCards()),
+    fillInstructions: async (m) => (hasAgentSettings() ? fillMemories(m) : fillInstructions(m)),
     applyAgentSettings: async (m) => applyAgentSettings(m.settings),
     applyViewSettings: async (m) => applyViewSettings(m.view),
     renameImage: async ({ from, to }) => {

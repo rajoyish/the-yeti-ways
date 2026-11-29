@@ -38,7 +38,7 @@ Only the voice name can be read back from Flow; a "Customize performance" style 
 2. Click **Load unpacked** and choose this folder (`tools/flow-account-seeder`).
 3. Reload any open Flow tab.
 
-After you change a file here, click the reload arrow on the extension's card, then reload the Flow tab.
+After changing the extension files, click the reload arrow on its card in Chrome Extensions. The side panel reconnects to an already-open Flow tab when its content scripts are missing.
 
 ## 1 · Export (old account)
 
@@ -84,10 +84,10 @@ It ends with a **Missing** table that gives the next step for each item: export 
 4. Click **Import selected**. It runs in this order:
    1. **Characters:** opens the account's `Characters` project, creating it if it doesn't exist. It uploads each front and turnaround there as `<Name> - Front` and `<Name> - Turnaround`, skipping any already there, including older names like `babu-yeti-front`. Then it builds the Character the way you do by hand: New character → **Add from project** (Portrait) → name and Character info → Body → **Add from project** → Done. A Character this account already has is skipped.
    2. **Plates:** uploads each image through **+ (Add media) → Upload** and renames it to its exact plate name.
-   3. **Cards:** opens **Agent settings** (the gear beside the Flow Agent toggle in the prompt bar) and adds each card as a **Memory** with its title, text, and reference plate, "Use memory" on. A card already there is skipped, and one left with its title but not its text is completed. (A Flow build without Agent settings gets the older Agent instructions cards.)
+   3. **Cards:** opens **Agent settings** and adds each card as a **Memory** with the exact storyboard title, description, and reference plate, with **Use memory** on. It saves the title after the other fields. Re-importing a card with a blank title repairs it in place by matching its description. Older Flow builds use the Agent instructions panel.
    4. **Settings:** sets Confirm before generating to Never, the Image defaults (Nano Banana 2.1) and Video defaults (Omni 1.2 Flash) to the film's aspect ratio and 1 output, and the top bar's View settings (Grid, S, three switches off, Clear prompt on submit on), from the seed's `settings`.
    A plate already uploaded under its file name (`plate-<location>.png`) is renamed to its storyboard name instead of being uploaded again.
-5. Check the result: type `@` in the prompt box and confirm every Character resolves, then run Flow Character Linker on Video 1's Agent prompt. It should list no unmatched names.
+5. Reload the Flow project and confirm all three exact storyboard titles, descriptions, and any reference plate in **Agent settings → Memory**. Type `@` in the prompt box to confirm every Character resolves, then run Flow Character Linker on Video 1's Agent prompt.
 
 **Stop** ends the job after the current step.
 

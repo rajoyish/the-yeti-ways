@@ -34,12 +34,13 @@ It refreshes the seed (`references/flow-seed/<stem>/`) and prints the project na
 3. Load it with one JavaScript call (Flow enforces Trusted Types):
 
 ```js
-const t = await (await fetch("http://127.0.0.1:8765/runner.js")).text();
+const ac = new AbortController(); setTimeout(() => ac.abort(), 8000);
+const t = await (await fetch("http://127.0.0.1:8765/runner.js", { signal: ac.signal })).text();
 const p = trustedTypes.createPolicy("flow-agent-setup-" + Date.now(), { createScript: s => s });
 (0, eval)(p.createScript(t));
 ```
 
-It returns `flow-agent-setup runner ready: <project>`. If the fetch fails, paste the runner file's text into the JavaScript call instead.
+It returns `flow-agent-setup runner ready: <project>`. Keep the 8-second abort: Chrome's Local Network Access holds an https page's request to `127.0.0.1` until the user answers a "local network" permission prompt, so without it the call hangs past the browser tool's timeout. If it aborts or fails, paste the runner file's text as the JavaScript call itself (the browser tool's evaluate is not subject to Trusted Types, so no policy is needed), and tell the user that allowing local network access for flow.google.com once in Chrome makes the fetch work next time. This applies to Claude in Chrome, Codex, and Antigravity alike.
 
 ## 3. Run
 

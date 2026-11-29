@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flow Account Seeder",
-  "version": "1.4.0",
+  "version": "1.4.2",
   "description": "Exports saved Characters and plates from one Google Flow account and recreates them, with a film's Agent instruction cards, in another.",
   "icons": {
     "16": "icons/icon16.png",
@@ -15,7 +15,7 @@
   },
   "side_panel": { "default_path": "sidepanel.html" },
   "background": { "service_worker": "background.js" },
-  "permissions": ["downloads", "sidePanel", "tabs"],
+  "permissions": ["downloads", "scripting", "sidePanel", "tabs"],
   "host_permissions": ["https://labs.google/*", "https://flow.google.com/*"],
   "web_accessible_resources": [
     { "resources": ["dev/*"], "matches": ["https://flow.google.com/*", "https://labs.google/*"] }

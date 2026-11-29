@@ -42,7 +42,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 // ---------------------------------------------------------------- talking to the Flow tab
 
-const FLOW_URL = /^https:\/\/(flow\.google\.com|labs\.google\/fx)/;
+const FLOW_URL = /^https:\/\/(flow\.google\.com\/|labs\.google\/fx\/)/;
 
 // The active tab when it is Flow, otherwise the Flow tab used most recently.
 async function flowTab() {
@@ -55,14 +55,32 @@ async function flowTab() {
 
 async function call(type, extra = {}) {
   const tab = await flowTab();
-  let r;
-  try {
-    r = await chrome.tabs.sendMessage(tab.id, { type, ...extra });
-  } catch {
-    throw new Error("The Flow tab is not ready. Reload it (the extension was probably just installed or reloaded).");
-  }
+  const ready = await connectFlow(tab.id);
+  const r = type === "ping" ? ready : await chrome.tabs.sendMessage(tab.id, { type, ...extra });
   if (!r?.ok) throw new Error(r?.error || "No answer from the Flow tab.");
   return r;
+}
+
+async function connectFlow(tabId) {
+  try {
+    const response = await chrome.tabs.sendMessage(tabId, { type: "ping" });
+    if (response?.ok) return response;
+  } catch (error) {
+    if (!/receiving end does not exist|could not establish connection/i.test(error.message)) throw error;
+  }
+  const tab = await chrome.tabs.get(tabId);
+  if (!FLOW_URL.test(tab.url || "") || tab.pendingUrl) throw new Error("The selected tab is navigating. Wait for Google Flow to finish opening and try again.");
+  const scripts = chrome.runtime.getManifest().content_scripts;
+  try {
+    for (const script of scripts) {
+      await chrome.scripting.executeScript({ target: { tabId }, files: script.js, world: script.world || "ISOLATED" });
+    }
+    const response = await chrome.tabs.sendMessage(tabId, { type: "ping" });
+    if (response?.ok) return response;
+    throw new Error(response?.error || "No response from the Seeder.");
+  } catch (error) {
+    throw new Error(`Could not connect to Google Flow: ${error.message}`);
+  }
 }
 
 // Load a URL in the Flow tab and wait until its content script answers.
@@ -432,7 +450,7 @@ function steps() {
   }
   for (const c of m.instructions) {
     const start = c.text ? c.text.replace(/\s+/g, " ").trim().slice(0, 120) : null;
-    const has = present?.cards ? lc(present.cards).includes(c.title.toLowerCase()) || (present.texts || []).includes(start) : undefined;
+    const has = present?.cards?.some((title, index) => title === c.title && present.texts?.[index] === start);
     out.push({ id: `i:${c.title}`, kind: "card", label: c.title, ready: !!c.text, has, item: c });
   }
   return out;
@@ -543,7 +561,8 @@ $("run").onclick = () => job(async () => {
     for (const p of plates) {
       checkStop();
       const base = String(p.image || "").split("/").pop().replace(/\.[a-z]+$/i, "");
-      await call("uploadImage", { image: { name: p.name, also: base ? [base] : [], file: await fileArg(p.image, p.name) } });
+      const aliases = [base, kebab(p.name)].filter(Boolean);
+      await call("uploadImage", { image: { name: p.name, also: aliases, file: await fileArg(p.image, p.name) } });
     }
     if (cards.length) {
       checkStop();
