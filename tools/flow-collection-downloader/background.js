@@ -24,30 +24,41 @@ function looksLikeVideo(item) {
   return /^video\//i.test(item.mime || "") || /\.(mp4|webm|mov)$/i.test(item.filename || "") || /\.(mp4|webm|mov)(\?|$)/i.test(item.finalUrl || item.url || "");
 }
 
+// The armed name is kept in memory too, because suggest() must be called
+// synchronously: in an MV3 service worker Chrome does not wait for a listener
+// that returns true, so a suggest() made after an await is silently ignored and
+// the file keeps Flow's own name in the Downloads root. The content script
+// polls "job-status" every 2 s while it waits, which keeps this worker (and
+// the in-memory copy) alive; storage.session restores it if the worker restarts.
+let armedNow = null;
+S.get("armed").then(({ armed }) => { if (armed && !armedNow) armedNow = armed; });
+
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  S.get(["armed"]).then(async ({ armed }) => {
-    if (!armed || Date.now() - armed.at > ARM_TTL || !looksLikeVideo(item)) {
-      suggest();
-      return;
-    }
-    const ext = (item.filename.match(/\.(mp4|webm|mov)$/i) || [".mp4"])[0].toLowerCase();
-    const folder = armed.folder ? safe(armed.folder) + "/" : "";
-    const filename = folder + safe(armed.name) + ext;
-    suggest({ filename, conflictAction: "uniquify" });
-    const jobs = (await S.get("jobs")).jobs || {};
+  const armed = armedNow;
+  if (!armed || Date.now() - armed.at > ARM_TTL || !looksLikeVideo(item)) return;
+  const ext = (item.filename.match(/\.(mp4|webm|mov)$/i) || [".mp4"])[0].toLowerCase();
+  const folder = armed.folder ? safe(armed.folder) + "/" : "";
+  const filename = folder + safe(armed.name) + ext;
+  suggest({ filename, conflictAction: "uniquify" });
+  armedNow = null;
+  S.get("jobs").then(({ jobs = {} }) => {
     jobs[item.id] = { name: armed.name, key: armed.key, filename, state: "in_progress" };
-    await S.set({ jobs, armed: null });
+    return S.set({ jobs, armed: null });
   });
-  return true;
 });
 
 chrome.downloads.onChanged.addListener(async (delta) => {
-  if (!delta.state && !delta.error) return;
+  if (!delta.state && !delta.error && !delta.filename) return;
   const jobs = (await S.get("jobs")).jobs || {};
   const job = jobs[delta.id];
   if (!job) return;
   if (delta.state?.current) job.state = delta.state.current;
   if (delta.error?.current) job.error = delta.error.current;
+  // Record where Chrome actually saved it, so the panel never reports a name it did not get.
+  if (delta.filename?.current || delta.state?.current === "complete") {
+    const [item] = await chrome.downloads.search({ id: delta.id });
+    if (item?.filename) job.path = item.filename;
+  }
   await S.set({ jobs });
 });
 
@@ -103,7 +114,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     switch (msg?.type) {
       case "arm": {
         // msg: {name, folder, key}
-        await S.set({ armed: { ...msg, at: Date.now() } });
+        armedNow = { ...msg, at: Date.now() };
+        await S.set({ armed: armedNow });
         return { ok: true };
       }
       case "drag":
@@ -111,6 +123,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await realDrag(sender.tab.id);
         return { ok: true };
       case "disarm":
+        armedNow = null;
         await S.set({ armed: null });
         return { ok: true };
       case "job-status": {

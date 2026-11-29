@@ -199,14 +199,14 @@ async function stop() {
   log("Stop requested.", "warn");
 }
 
-// The top bar: what is running, and Stop (red while a job runs).
+// The top bar: what is running, and Stop (shown only while a job runs).
 async function renderJobBar() {
   const { fsdJob } = await chrome.storage.local.get("fsdJob");
   const on = fsdJob?.status === "running";
   const what = { create: "Creating the project", download: "Downloading videos", endframe: "Saving an end frame" }[fsdJob?.kind] || "Job";
   $("jobState").textContent = on ? `${what}${fsdJob.plan?.title ? `: ${fsdJob.plan.title}` : ""}…` : fsdJob?.status ? `Last job: ${fsdJob.status}` : "Idle";
+  $("stop").hidden = !on;
   $("stop").classList.toggle("danger", on);
-  $("stop").classList.toggle("alt", !on);
   $("jobBar").classList.toggle("running", on);
 }
 chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.fsdJob) renderJobBar(); });

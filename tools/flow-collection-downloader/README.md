@@ -25,7 +25,7 @@ After you change a file here, click the reload arrow on the extension's card, th
 
 5. **Download:** open the project in Flow, choose **Start from** (for example `Video 8 - Another and Another`), set the Downloads subfolder, and click **Download videos**.
 
-The log shows every step. **Stop**, in the bar at the top of the panel, ends any job (create, end frame, or download) after its current step; it turns red while a job runs. A job survives a page reload and resumes, which is also how Create moves from one Flow page to another; a stopped job never resumes.
+The log shows every step. **Stop**, in the bar at the top of the panel, ends any job (create, end frame, or download) after its current step. It shows only while a job runs. A job survives a page reload and resumes, which is also how Create moves from one Flow page to another; a stopped job never resumes.
 
 Chrome may ask, on the first download, whether Flow can download multiple files: allow it. If Chrome is set to "Ask where to save each file", turn that off or the renamed path is only a suggestion.
 

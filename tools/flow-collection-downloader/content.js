@@ -496,7 +496,12 @@
     await sleep(800);
     escape();
     const done = await waitDownload(key, 20 * 60 * 1000);
-    log(`  ✓ ${done.filename}`);
+    const want = done.filename.split("/").pop();
+    const got = (done.path || "").split(/[\\/]/).pop();
+    if (done.path && got !== want && !got.startsWith(want.replace(/\.[a-z0-9]+$/i, " ("))) {
+      throw new Error(`Chrome saved "${done.path}" instead of "${done.filename}". Another extension may be renaming downloads, or "Ask where to save each file" is on.`);
+    }
+    log(`  ✓ ${done.path || done.filename}`);
   }
 
   async function downloadAll(job) {
