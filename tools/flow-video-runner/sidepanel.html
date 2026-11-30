@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Flow Video Runner</title>
+  <style>
+    :root { color-scheme: light dark; font: 13px/1.45 system-ui, sans-serif; }
+    body { margin: 0; padding: 12px; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    #drop { border: 1.5px dashed #888; border-radius: 8px; padding: 14px; text-align: center; cursor: pointer; }
+    #drop.over { border-color: #4a8; background: rgba(68,170,136,.08); }
+    #film { font-weight: 600; margin: 10px 0 4px; }
+    ol { padding-left: 20px; margin: 4px 0 10px; }
+    li { margin: 3px 0; }
+    li small { display: block; opacity: .7; }
+    li.done { opacity: .55; }
+    li.current { font-weight: 600; }
+    .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+    label { display: flex; gap: 4px; align-items: center; }
+    input[type=number] { width: 48px; }
+    button { padding: 6px 12px; border-radius: 6px; border: 1px solid #888; background: #2b6; color: #fff; font-weight: 600; cursor: pointer; }
+    button#stop { background: #b33; }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { font-weight: 600; margin: 8px 0 4px; }
+    #log { white-space: pre-wrap; font: 11.5px/1.4 ui-monospace, monospace; background: rgba(127,127,127,.12); border-radius: 6px; padding: 8px; max-height: 45vh; overflow: auto; }
+    .warn { color: #c80; } .error { color: #d33; }
+    .hint { opacity: .7; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1><img src="icons/icon32.png" alt="" width="20" height="20" style="vertical-align:-4px;margin-right:6px">Flow Video Runner</h1>
+  <div id="drop">Drop a storyboard <code>.md</code> from <code>prompts/</code> here, or click to choose it.</div>
+  <input id="file" type="file" accept=".md" hidden>
+  <div id="film"></div>
+  <ol id="videos"></ol>
+  <div class="row">
+    <label>From <input id="from" type="number" min="1" value="1"></label>
+    <label>to <input id="to" type="number" min="1"></label>
+    <label title="Make a new take even when one exists"><input id="regen" type="checkbox"> New takes</label>
+  </div>
+  <div class="row">
+    <button id="start" disabled>Generate videos</button>
+    <button id="stop" hidden>Stop</button>
+  </div>
+  <p class="hint">Open the film's project in Flow with the Flow Agent on. Each video uses Flow credits.</p>
+  <div id="status"></div>
+  <div id="log"></div>
+  <script src="storyboard.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

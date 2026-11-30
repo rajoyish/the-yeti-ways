@@ -152,10 +152,12 @@ The Yetis are the saved Characters @Papa Yeti, @Mama Yeti, and @Babu Yeti. Use o
 
 This film's story may include <magic, fights, chases, slapstick, peril, mystery: list what it has>. Show them as my prompt writes them, at the level of a family adventure film: impacts show as dust, mud, torn cloth, stumbles, and comic squash and stretch, never blood or wounds.
 
+<Only when a Yeti has powers:> The Yetis have magic of their own in this film: <for each caster: Yeti name, what the power does, its one colour and sound>. Their light shines from their hands, eyes, or breath and falls on their fur only as rim light: their fur always keeps its own colour, their eyes return to their own colour after each power, and nothing appears above their tufts. Each power acts on one thing my prompt names and never spreads across the land.
+
 Style: <the look line>. No on-screen text, captions, logos, borders, or split screens.
 ```
 
-**Instruction 2 - <Story title> story** (written for this film, under about 250 words): premise and tone; each Yeti and story cast member by Character name with their videos and roles; the locations and their videos; each opening image (Video 1 on its plate, each later video on `End frame V<N-1>` unless a scene break); the light arc; the magic's one colour and sound, if any; running gags and callbacks; the music palette and motifs; the climax video; any likely refusal trigger with its fallback.
+**Instruction 2 - <Story title> story** (written for this film, under about 250 words): premise and tone; each Yeti and story cast member by Character name with their videos and roles; the locations and their videos; each opening image (Video 1 on its plate, each later video on `End frame V<N-1>` unless a scene break); the light arc; each caster's magic (every Yeti power and any story cast magic) with its one colour and sound, and the video where each Yeti's power is planted and where it pays off; running gags and callbacks; the music palette and motifs; the climax video; any likely refusal trigger with its fallback.
 
 **Instruction 3 - Clip rules** (word for word with N and the orientation filled in; add the speech paragraph from story-to-storyboard section 5 only when anyone speaks):
 
@@ -185,6 +187,6 @@ If a generation is refused, tell me which words or images most likely triggered 
 6. Flow Storyboard Downloader: **Create project & collections** (project named after the film, one collection per video), then upload the plates and cast images.
 7. `/flow-characters <storyboard>` saves the story cast as Characters, with voices from `## Voice cast`.
 8. `/flow-agent-setup <storyboard>` renames the plates, adds the three cards as Memory, and sets the Agent and View settings.
-9. Per video, in order: paste its `Agent prompt:` block, link the names with the Flow Character Linker (**@ Link**, Alt+Shift+L, or the toolbar icon; check its toast for unmatched names), attach the `Images:` line's images, generate, review, then **Save end frame** (or **Save frame at playhead**) for the next video.
+9. `/flow-videos <storyboard>` (or the Flow Video Runner extension, `tools/flow-video-runner/`) generates every video in order by itself: images attached, prompt pasted, Characters linked, clip named `V<N> - <Title> - take <k>`, and `End frame V<N>` saved for the next. By hand instead, per video, in order: paste its `Agent prompt:` block, link the names with the Flow Character Linker (**@ Link**, Alt+Shift+L, or the toolbar icon; check its toast for unmatched names), attach the `Images:` line's images, generate, review, then **Save end frame** (or **Save frame at playhead**) for the next video.
 10. Download every video at 1080p with the Downloader.
 11. Sound and edit: Flow's own audio with `/flow-audio-edit`; a separate score with `/flow-music-score` and the Flow Music Score Runner; recorded narration or dialogue with `/ai-studio-tts`, `/record-story`, then `/lip-sync-edit`.

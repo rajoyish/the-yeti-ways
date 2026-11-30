@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Flow Video Runner: a vertical film frame with a play button, and an arrow circling it (one clip after another). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b3cc4"/>
+      <stop offset="0.55" stop-color="#7a4fd8"/>
+      <stop offset="1" stop-color="#1fb5a8"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9e3ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <!-- circling arrow -->
+  <path d="M 410 300 A 168 168 0 1 1 352 118" fill="none" stroke="#9ff3e6" stroke-width="30" stroke-linecap="round"/>
+  <path d="M 368 76 L 318 146 L 408 158 Z" fill="#9ff3e6" stroke="#9ff3e6" stroke-width="10" stroke-linejoin="round"/>
+  <!-- film frame -->
+  <rect x="178" y="128" width="156" height="256" rx="26" fill="url(#frame)"/>
+  <g fill="#6a45cf">
+    <rect x="192" y="148" width="18" height="24" rx="5"/>
+    <rect x="192" y="196" width="18" height="24" rx="5"/>
+    <rect x="192" y="244" width="18" height="24" rx="5"/>
+    <rect x="192" y="292" width="18" height="24" rx="5"/>
+    <rect x="192" y="340" width="18" height="24" rx="5"/>
+    <rect x="302" y="148" width="18" height="24" rx="5"/>
+    <rect x="302" y="196" width="18" height="24" rx="5"/>
+    <rect x="302" y="244" width="18" height="24" rx="5"/>
+    <rect x="302" y="292" width="18" height="24" rx="5"/>
+    <rect x="302" y="340" width="18" height="24" rx="5"/>
+  </g>
+  <!-- play -->
+  <path d="M 236 214 L 236 298 L 294 256 Z" fill="#6a45cf" stroke="#6a45cf" stroke-width="12" stroke-linejoin="round"/>
+</svg>
