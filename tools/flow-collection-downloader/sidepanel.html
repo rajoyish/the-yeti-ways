@@ -91,13 +91,18 @@
 </details>
 
 <details class="card">
-  <summary><h2>3 · Download 1080p</h2></summary>
+  <summary><h2>3 · Download videos</h2></summary>
   <div class="card-body">
     <div class="warn" style="font-size:12px" id="needPlan">Load the storyboard .md in the Storyboard box first; the list of videos comes from it.</div>
     <label for="start">Start from</label>
     <select id="start" disabled></select>
     <label for="folder">Save into Downloads subfolder</label>
     <input id="folder" type="text" placeholder="(Downloads root)">
+    <label for="resolution">Resolution</label>
+    <select id="resolution">
+      <option value="1080" selected>1080p (upscaled)</option>
+      <option value="720">720p (original)</option>
+    </select>
     <label class="check"><input id="skip" type="checkbox" checked> Skip videos already in Downloads</label>
     <label class="check"><input id="takes" type="checkbox"> Download every take in a collection</label>
     <div class="row"><button id="download" disabled>Download videos</button></div>

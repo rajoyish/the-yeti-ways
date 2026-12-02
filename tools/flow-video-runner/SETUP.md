@@ -162,7 +162,8 @@ Antigravity's page actions also use page pixels. In runner mode the drag points 
 | `"Plate - …" is not in this project` | Upload the plate and run `/flow-agent-setup` to name it |
 | `"End frame V3" is not in this project` | Video 3's end frame wasn't saved: ask the agent to save it, or regenerate Video 3 |
 | `No saved Character for @…` | Run `/flow-characters <storyboard>` |
-| `The Agent did not start a clip. It said: "…"` | A refusal or a question. Follow the storyboard skill's refusal steps (`cinematic-clips` section 8), fix the prompt, and run again |
+| `The Agent did not start a clip. It said: "…"` | Check the active Agent response and the media grid. If the Agent refused, follow the storyboard skill's refusal steps (`cinematic-clips` section 8), fix the prompt, and run again. |
+| `Flow left the prompt in the composer after Send` | Flow did not accept the prompt within 30 s. Before you resume, check whether the draft is still in the Agent composer and whether a clip is already processing; resuming while it renders sends the video twice. Extension mode clicks Send through Chrome's debugger, and falls back to a plain click (logged) if the debugger can't attach. |
 | `The Agent's prompt box is not showing` | Open the Flow Agent panel in the project |
 | `This tab is in "…", not "<film>"` | Open the film's own project (its name must match the storyboard's title) |
 | `… older than 1.2.0` | Reload the Flow Video Runner in `chrome://extensions`, then reload the Flow tab |

@@ -16,7 +16,7 @@
 // and in localStorage, and uses chrome.* only when it runs inside the extension.
 (() => {
   if (window.__fvr && window.__fvr.version) return;
-  const VERSION = "1.2.0";
+  const VERSION = "1.2.1";
   const EXT = (() => { try { return !!(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id); } catch { return false; } })();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
@@ -407,6 +407,44 @@
     if (Math.abs(got.length - want.length) > 5) throw new Error(`The prompt did not paste whole (${got.length} of ${want.length} characters).`);
   }
 
+  async function sendAgentPrompt() {
+    const go = await waitFor(() => {
+      const editor = getEditor();
+      for (let el = editor?.parentElement; el; el = el.parentElement) {
+        const button = [...el.querySelectorAll('button[aria-label="Start generation"]')]
+          .find((candidate) => present(candidate) && !candidate.disabled);
+        if (button) return button;
+      }
+      return null;
+    }, 5000);
+    if (!go) throw new Error("The Agent's send button stayed disabled.");
+
+    const before = bubbles().length;
+    const accepted = () => bubbles().length > before || (getEditor() && !norm(getEditor().textContent));
+    // Flow can take a while to clear the composer under load; giving up early
+    // would make a resume send the same video again while it is rendering.
+    const ACCEPT_MS = 30000;
+    if (EXT) {
+      go.setAttribute("data-fvr-submit", "");
+      try {
+        const result = await chrome.runtime.sendMessage({ type: "fvr-submit" });
+        if (result?.attachFailed) {
+          log(`Chrome's debugger is unavailable (${result.error}); used a plain click on Send.`, "warn");
+          go.click();
+        } else if (result?.error) {
+          throw new Error(`Chrome could not click the Agent's send button: ${result.error}`);
+        }
+        if (await waitFor(accepted, ACCEPT_MS)) return;
+      } finally {
+        go.removeAttribute("data-fvr-submit");
+      }
+    } else {
+      go.click();
+      if (await waitFor(accepted, ACCEPT_MS)) return;
+    }
+    throw new Error("Flow left the prompt in the composer after Send. The clip may already be rendering: check the Agent panel and the media grid before you resume, or the video may be sent twice.");
+  }
+
   async function submitPrompt(v, film) {
     await goToGrid();
     escape();
@@ -420,10 +458,7 @@
     if (notLinked.length) throw new Error(`No saved Character for ${notLinked.map((c) => "@" + c).join(", ")}. Build it with /flow-characters first.`);
     if (missed.length) log(`  Left as text: ${missed.join(", ")}.`, "warn");
     if (boxIngredients().length < v.images.length) throw new Error("An attached image dropped out of the prompt box.");
-    const go = await waitFor(() => { const b = btn("Start generation"); return b && !b.disabled ? b : null; }, 5000);
-    if (!go) throw new Error("The Agent's send button stayed disabled.");
-    state.bubbles = bubbles().length;
-    go.click();
+    await sendAgentPrompt();
     log(`  Sent to the Agent.`);
   }
 
@@ -453,7 +488,7 @@
             log(`  The Agent asked: "${said.slice(0, 200)}". Answering yes.`, "warn");
             await clearPromptBox();
             await pastePrompt(`Yes. Generate Video ${v.n} - ${v.title} now, exactly as written, with the images and Characters already given.`);
-            btn("Start generation")?.click();
+            await sendAgentPrompt();
             continue;
           }
           throw new Error(`The Agent did not start a clip. It said: "${said.slice(0, 400)}"`);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flow Video Runner",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Generates a storyboard's videos in Google Flow one after another with the Flow Agent: attaches each video's images, pastes its prompt, links its Characters, waits for the clip, names it, saves its end frame for the next video, and moves both into their collections.",
   "icons": {
     "16": "icons/icon16.png",

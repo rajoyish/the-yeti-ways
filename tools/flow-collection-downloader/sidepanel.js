@@ -83,7 +83,8 @@ async function loadFile(file) {
 async function save() {
   await chrome.storage.local.set({
     fsdPanel: {
-      plan, start: $("start").value, folder: $("folder").value, skip: $("skip").checked, takes: $("takes").checked,
+      plan, start: $("start").value, folder: $("folder").value, takes: $("takes").checked,
+      skip: $("skip").checked, resolution: $("resolution").value,
     },
   });
 }
@@ -116,6 +117,7 @@ async function start(kind) {
   await save();
   const status = await send(tab, { type: "ping" });
   if (kind !== "create" && !status?.inProject) return log("Open the Flow project (not the home page) first.", "error");
+  if (status?.running) return log("Another job is running in the Flow tab; stop it first.", "error");
   const job = {
     kind,
     status: "running",
@@ -125,13 +127,13 @@ async function start(kind) {
     step: kind === "create" ? "open" : null,
     index: 0,
     start: Number($("start").value) || 0,
-    skipExisting: $("skip").checked,
     allTakes: $("takes").checked,
+    skipExisting: $("skip").checked,
+    resolution: $("resolution").value === "720" ? "720" : "1080",
     projectUrl: kind === "download" ? status.url : null,
   };
   await chrome.storage.local.set({ fsdJob: job });
-  if (status?.running) return log("Another job is running in the Flow tab; stop it first.", "error");
-  log(kind === "create" ? `Creating "${plan.title}" and its ${plan.collections.length} collections…` : `Downloading from ${plan.collections[job.start]}…`);
+  log(kind === "create" ? `Creating "${plan.title}" and its ${plan.collections.length} collections…` : `Downloading at ${job.resolution}p from ${plan.collections[job.start]}…`);
   await send(tab, { type: "start" });
 }
 
@@ -228,17 +230,18 @@ $("download").onclick = () => start("download");
 $("stop").onclick = stop;
 $("frameNow").onclick = () => saveFrameNow(false);
 $("frameHere").onclick = () => saveFrameNow(true);
-for (const id of ["start", "folder", "skip", "takes", "title"]) $(id).onchange = save;
+for (const id of ["start", "folder", "takes", "skip", "resolution", "title"]) $(id).onchange = save;
 setInterval(pollOpenVideo, 1500);
 pollOpenVideo();
 
 (async () => {
   render();
   const { fsdPanel } = await chrome.storage.local.get("fsdPanel");
+  $("skip").checked = fsdPanel?.skip ?? true;
+  $("resolution").value = fsdPanel?.resolution === "720" ? "720" : "1080";
   if (fsdPanel?.plan) {
     plan = fsdPanel.plan;
     $("folder").value = fsdPanel.folder ?? "";
-    $("skip").checked = fsdPanel.skip ?? true;
     $("takes").checked = fsdPanel.takes ?? false;
     render();
     $("start").value = fsdPanel.start ?? 0;

@@ -2,8 +2,8 @@
 //
 // Drives Flow's own UI the way a person would:
 //   create:   "+ New project" → rename → right-click → "New collection" → name, per video.
-//   download: open each collection → right-click each video → Download → "1080p Upscaled",
-//             wait for the file, go back, next collection.
+//   download: open each collection → right-click each video → Download → "1080p Upscaled"
+//             (or "720p"), wait for the file, go back, next collection.
 // A running job is kept in chrome.storage.local, so a page reload resumes it.
 
 (() => {
@@ -464,12 +464,13 @@
     await sleep(1500);
   }
 
-  async function waitDownload(key, timeoutMs) {
+  async function waitDownload({ key, id }, timeoutMs) {
     const end = Date.now() + timeoutMs;
     let announced = false;
     while (Date.now() < end) {
       if (stopRequested || !alive()) throw new Error("Stopped");
-      const s = await chrome.runtime.sendMessage({ type: "job-status", key });
+      const s = await chrome.runtime.sendMessage({ type: "job-status", key, id });
+      if (s?.error) throw new Error(s.error);
       if (s?.job) {
         if (!announced) { log(`  Saving ${s.job.filename}…`); announced = true; }
         if (s.job.state === "complete") return s.job;
@@ -477,25 +478,53 @@
       }
       await sleep(2000);
     }
-    throw new Error("Timed out waiting for the 1080p download.");
+    throw new Error("Timed out waiting for the download.");
   }
 
+  // The name this run reserved in the service worker, cleared by run()'s error path.
+  let myArmKey = null;
+
   async function downloadTile(tile, name, job) {
+    const folder = job.plan.folder || "";
+    const skip = job.skipExisting !== false;
+    const res = job.resolution === "720" ? "720p" : "1080p";
+    if (skip) {
+      const existing = await chrome.runtime.sendMessage({ type: "already-downloaded", name, folder });
+      if (existing?.error) throw new Error(existing.error);
+      if (existing?.complete) {
+        log(`  Already downloaded, skipping "${name}".`);
+        return;
+      }
+    }
     rightClick(tile);
     const dl = await waitFor(() => menuItem("download"), 4000);
     if (!dl) throw new Error("The video's right-click menu did not open.");
     hover(dl);
     click(dl);
-    const hd = await waitFor(() => menuItem((t) => t.startsWith("1080p")), 4000);
-    if (!hd) throw new Error('"1080p Upscaled" option not found in the Download menu.');
-    if (hd.getAttribute("aria-disabled") === "true" || hd.disabled) throw new Error("1080p is disabled for this video.");
+    const hd = await waitFor(() => menuItem((t) => (res === "1080p" ? t.startsWith("1080p") : t.includes("720p"))), 4000);
+    if (!hd) throw new Error(`The ${res === "1080p" ? '"1080p Upscaled"' : '"720p"'} option was not found in the Download menu.`);
+    if (hd.getAttribute("aria-disabled") === "true" || hd.disabled) throw new Error(`${res} is disabled for this video.`);
     const key = `${name}#${Date.now()}`;
-    await chrome.runtime.sendMessage({ type: "arm", name, folder: job.plan.folder, key });
-    click(hd);
-    log(`  Upscaling "${name}" to 1080p… (this can take several minutes)`);
-    await sleep(800);
+    const reservation = await chrome.runtime.sendMessage({ type: "arm", name, folder, key, skip });
+    if (reservation?.error) throw new Error(reservation.error);
+    if (reservation?.complete) {
+      escape();
+      log(`  Already downloaded, skipping "${name}".`);
+      return;
+    }
+    if (reservation?.ok) {
+      myArmKey = key;
+      click(hd);
+      log(res === "1080p" ? `  Upscaling "${name}" to 1080p… (this can take several minutes)` : `  Downloading "${name}" at 720p…`);
+      await sleep(800);
+    } else if (reservation?.id) {
+      log(`  Waiting for the existing download of "${name}"…`);
+    } else {
+      throw new Error("The downloader could not reserve this file.");
+    }
     escape();
-    const done = await waitDownload(key, 20 * 60 * 1000);
+    const done = await waitDownload({ key, id: reservation.id }, 20 * 60 * 1000);
+    myArmKey = null;
     const want = done.filename.split("/").pop();
     const got = (done.path || "").split(/[\\/]/).pop();
     if (done.path && got !== want && !got.startsWith(want.replace(/\.[a-z0-9]+$/i, " ("))) {
@@ -506,16 +535,9 @@
 
   async function downloadAll(job) {
     const list = job.plan.collections;
-    if (job.index === 0 && job.skipExisting && !job.checked) {
-      const { done = [] } = await chrome.runtime.sendMessage({ type: "already-downloaded", names: list.slice(job.start) });
-      job.skip = done;
-      job.checked = true;
-      if (done.length) log(`Already downloaded, skipping: ${done.join(", ")}`);
-    }
     if (job.index < job.start) job.index = job.start;
     for (; job.index < list.length; job.index++, job.take = 0) {
       const name = list[job.index];
-      if (job.skip?.includes(name)) continue;
       await setJob(job);
       log(`${name}`);
       if (!collectionEl(name) && location.href !== job.projectUrl) await backToProject(job);
@@ -786,7 +808,7 @@
       escape();
       if (!alive()) return; // extension reloaded: this copy of the script is dead
       console.info(TAG, err);
-      send({ type: "disarm" });
+      if (myArmKey) { send({ type: "disarm", key: myArmKey }); myArmKey = null; }
       const j = await getJob();
       if (j) { j.status = err.message === "Stopped" ? "stopped" : "failed"; await setJob(j).catch(() => {}); }
       log(err.message === "Stopped" ? "Stopped." : `Stopped: ${err.message}`, "error");

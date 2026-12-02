@@ -1,7 +1,7 @@
 // Flow Storyboard Downloader — service worker.
 //
-// The content script clicks Download > 1080p Upscaled in Flow and "arms" a
-// name here first. Upscaling takes minutes and this worker may be asleep by
+// The content script clicks Download > 1080p Upscaled (or 720p) in Flow and
+// "arms" a name here first. Upscaling takes minutes and this worker may be asleep by
 // the time Flow starts the file, so the armed name lives in storage.session.
 // When the next video download appears, it is renamed to
 // "<folder>/<Video N - Title>.mp4" and its progress is tracked by id.
@@ -31,35 +31,59 @@ function looksLikeVideo(item) {
 // polls "job-status" every 2 s while it waits, which keeps this worker (and
 // the in-memory copy) alive; storage.session restores it if the worker restarts.
 let armedNow = null;
-S.get("armed").then(({ armed }) => { if (armed && !armedNow) armedNow = armed; });
+const restoreArm = S.get("armed").then(({ armed }) => { if (armed && !armedNow) armedNow = armed; });
+let armQueue = restoreArm;
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// With no subfolder, only a file directly in a folder named "Downloads" counts,
+// so a same-named video in another film's subfolder is not taken for this one.
+// (The extension cannot read Chrome's real download path; with a custom
+// download location the root check never matches and the video is fetched.)
+function findDownload(name, folder) {
+  const parts = [folder, name].map(safe).filter(Boolean).map(escapeRegex);
+  if (!safe(folder || "")) parts.unshift("Downloads");
+  const path = parts.join("[\\\\/]");
+  return chrome.downloads.search({
+    filenameRegex: `[\\\\/]${path}( \\(\\d+\\))?\\.(mp4|webm|mov)$`,
+    orderBy: ["-startTime"],
+  });
+}
+
+// msg: {name, folder, key, skip}. With skip off, an existing file is replaced.
+async function armDownload(msg) {
+  const hits = await findDownload(msg.name, msg.folder);
+  const complete = hits.find((item) => item.state === "complete" && item.exists);
+  if (complete && msg.skip !== false) return { complete: complete.filename };
+  const active = hits.find((item) => item.state === "in_progress");
+  if (active) return { id: active.id };
+  // A reservation for the same name with no download in progress is stale (a
+  // failed upscale, a closed tab): this run takes it over and clicks again.
+  if (armedNow && Date.now() - armedNow.at <= ARM_TTL && !(armedNow.name === msg.name && armedNow.folder === msg.folder)) {
+    throw new Error("Another upscale is awaiting its download. Try again after it starts.");
+  }
+  armedNow = { ...msg, at: Date.now() };
+  await S.set({ armed: armedNow });
+  return { ok: true };
+}
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   const armed = armedNow;
   if (!armed || Date.now() - armed.at > ARM_TTL || !looksLikeVideo(item)) return;
-  const ext = (item.filename.match(/\.(mp4|webm|mov)$/i) || [".mp4"])[0].toLowerCase();
+  const ext = ((item.filename || "").match(/\.(mp4|webm|mov)$/i) || [".mp4"])[0].toLowerCase();
   const folder = armed.folder ? safe(armed.folder) + "/" : "";
   const filename = folder + safe(armed.name) + ext;
-  suggest({ filename, conflictAction: "uniquify" });
+  suggest({ filename, conflictAction: armed.skip === false ? "overwrite" : "uniquify" });
   armedNow = null;
-  S.get("jobs").then(({ jobs = {} }) => {
-    jobs[item.id] = { name: armed.name, key: armed.key, filename, state: "in_progress" };
-    return S.set({ jobs, armed: null });
-  });
-});
-
-chrome.downloads.onChanged.addListener(async (delta) => {
-  if (!delta.state && !delta.error && !delta.filename) return;
-  const jobs = (await S.get("jobs")).jobs || {};
-  const job = jobs[delta.id];
-  if (!job) return;
-  if (delta.state?.current) job.state = delta.state.current;
-  if (delta.error?.current) job.error = delta.error.current;
-  // Record where Chrome actually saved it, so the panel never reports a name it did not get.
-  if (delta.filename?.current || delta.state?.current === "complete") {
-    const [item] = await chrome.downloads.search({ id: delta.id });
-    if (item?.filename) job.path = item.filename;
-  }
-  await S.set({ jobs });
+  // Clear the stored arm now, not behind the queue: if the worker restarts
+  // before the queued write, restoreArm must not bring a used name back.
+  S.set({ armed: null }).catch(console.error);
+  const remember = async () => {
+    const { jobs = {} } = await S.get("jobs");
+    jobs[item.id] = { key: armed.key, filename };
+    await S.set({ jobs });
+  };
+  armQueue = armQueue.then(remember).catch(console.error);
 });
 
 // Flow's grid → Library drag listens to trusted pointer events only, so press,
@@ -113,39 +137,37 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     switch (msg?.type) {
       case "arm": {
-        // msg: {name, folder, key}
-        armedNow = { ...msg, at: Date.now() };
-        await S.set({ armed: armedNow });
-        return { ok: true };
+        const result = armQueue.then(() => armDownload(msg));
+        armQueue = result.catch(() => {});
+        return result;
+      }
+      case "disarm": {
+        // msg.key: clear only that run's reservation. No key (Stop): clear any.
+        const run = async () => {
+          if (!armedNow || (msg.key && armedNow.key !== msg.key)) return { ok: true };
+          armedNow = null;
+          await S.set({ armed: null });
+          return { ok: true };
+        };
+        const result = armQueue.then(run);
+        armQueue = result.catch(() => {});
+        return result;
       }
       case "drag":
         // The content script marked the source and target with data-fsd-drag.
         await realDrag(sender.tab.id);
         return { ok: true };
-      case "disarm":
-        armedNow = null;
-        await S.set({ armed: null });
-        return { ok: true };
       case "job-status": {
         // Find the download made for msg.key (the latest one if several).
         const jobs = (await S.get("jobs")).jobs || {};
-        const [id, job] = Object.entries(jobs).filter(([, j]) => j.key === msg.key).pop() || [];
+        const [id, job] = msg.id ? [msg.id, {}] : Object.entries(jobs).filter(([, j]) => j.key === msg.key).pop() || [];
+        const [item] = id ? await chrome.downloads.search({ id: Number(id) }) : [];
         const { armed } = await S.get("armed");
-        return { job: job ? { id: Number(id), ...job } : null, armed: !!armed };
+        return { job: item ? { filename: item.filename, ...job, id: item.id, state: item.state, path: item.filename, error: item.error } : null, armed: !!armed };
       }
       case "already-downloaded": {
-        // msg: {names: [...]} → names that already exist as finished downloads on disk.
-        const done = [];
-        for (const name of msg.names) {
-          const base = safe(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const hits = await chrome.downloads.search({
-            filenameRegex: `[\\\\/]${base}( \\(\\d+\\))?\\.(mp4|webm|mov)$`,
-            state: "complete",
-            exists: true,
-          });
-          if (hits.length) done.push(name);
-        }
-        return { done };
+        const hits = await findDownload(msg.name, msg.folder);
+        return { complete: hits.find((item) => item.state === "complete" && item.exists)?.filename };
       }
       default:
         return undefined;
