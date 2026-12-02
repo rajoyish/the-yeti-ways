@@ -1,0 +1,24 @@
+#!/bin/sh
+# Refuse to commit images, video, audio, or Remotion projects/renders.
+# Allowed: Chrome extension icons (tools/**/icons/**) and the flow-credits favicons.
+# Enable once per clone: git config core.hooksPath .githooks
+
+media='\.(png|jpe?g|gif|webp|svg|ico|bmp|tiff?|heic|avif|psd|mp4|mov|m4v|mkv|webm|avi|wav|mp3|m4a|aac|flac|ogg)$'
+allowed='^tools/([^/]+/)*icons/|^tools/flow-credits/public/favicon\.(png|svg)$'
+generated='(^|/)(remotion|out)/'
+templates='^\.agents/skills/'
+
+bad=$(git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r f; do
+  if printf '%s\n' "$f" | grep -qiE "$media" && ! printf '%s\n' "$f" | grep -qE "$allowed"; then
+    printf '%s\n' "$f"
+  elif printf '%s\n' "$f" | grep -qE "$generated" && ! printf '%s\n' "$f" | grep -qE "$templates"; then
+    printf '%s\n' "$f"
+  fi
+done)
+
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing to commit media or Remotion output (keep it local):" >&2
+  printf '  %s\n' $bad >&2
+  echo "Unstage with: git restore --staged <file>" >&2
+  exit 1
+fi

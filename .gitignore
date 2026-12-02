@@ -48,3 +48,30 @@ references/flow-seed/
 
 # lip-sync-edit runs (proxies, Remotion project, renders; local only)
 /edits/
+
+# All images, anywhere (local only). Extension icons and app favicons are the only exceptions.
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.svg
+*.ico
+*.bmp
+*.tif
+*.tiff
+*.heic
+*.avif
+*.psd
+!tools/**/icons/
+!tools/**/icons/**
+!tools/flow-credits/public/favicon.png
+!tools/flow-credits/public/favicon.svg
+
+# Generated stills and frames (local only)
+cover-images/
+references/frames/
+
+# Remotion projects and renders, wherever a skill creates them (templates in .agents/skills stay tracked)
+**/remotion/
+**/out/
